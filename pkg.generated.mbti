@@ -1,0 +1,249 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "f4ah6o/wisp"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const EXT_CERT_AUTH : Byte = b'\x03'
+
+pub const EXT_MOTD : Byte = b'\x04'
+
+pub const EXT_PASSWORD_AUTH : Byte = b'\x02'
+
+pub const EXT_STREAM_OPEN_CONFIRMATION : Byte = b'\x05'
+
+pub const EXT_UDP : Byte = b'\x01'
+
+pub const HANDSHAKE_STREAM_ID : UInt32 = 0
+
+pub const HEADER_SIZE : Int32 = 5
+
+pub const PACKET_TYPE_CLOSE : Byte = b'\x04'
+
+pub const PACKET_TYPE_CONNECT : Byte = b'\x01'
+
+pub const PACKET_TYPE_CONTINUE : Byte = b'\x03'
+
+pub const PACKET_TYPE_DATA : Byte = b'\x02'
+
+pub const PACKET_TYPE_INFO : Byte = b'\x05'
+
+pub const SIG_ALG_ED25519 : Byte = b'\x01'
+
+pub const WISP_VERSION_MAJOR : Byte = b'\x02'
+
+pub const WISP_VERSION_MINOR : Byte = b'\x01'
+
+pub fn is_valid_wisp_url(String) -> Bool
+
+pub fn is_wisp_v2_upgrade(String?) -> Bool
+
+pub fn normalize_wisp_url(String) -> String
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror WispError {
+  PacketTooShort(Int32)
+  UnknownPacketType(Byte)
+  UnknownStreamType(Byte)
+  InvalidPayload(String)
+  InvalidUtf8
+  InvalidStreamId(UInt32)
+  StreamAlreadyExists(UInt32)
+  StreamNotFound(UInt32)
+  BufferExhausted(UInt32)
+  InvalidState(String)
+  ExtensionError(String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum ClientEvent {
+  HandshakeV1Complete(initial_buffer_size~ : UInt32)
+  ServerInfoReceived(version~ : WispVersion, extensions~ : Array[ProtocolExtension])
+  HandshakeV2Complete(initial_buffer_size~ : UInt32, negotiated~ : NegotiatedExtensions)
+  HandshakeRejected(reason~ : CloseReason)
+  StreamData(stream_id~ : UInt32, data~ : Bytes)
+  StreamContinue(stream_id~ : UInt32, buffer_remaining~ : UInt32, confirmed_open~ : Bool)
+  StreamClosed(stream_id~ : UInt32, reason~ : CloseReason)
+}
+
+pub struct ClientSession {
+  mut state : ClientState
+  mut negotiated_version : NegotiatedVersion?
+  mut initial_buffer_size : UInt32
+  mut server_version : WispVersion?
+  mut server_extensions : Array[ProtocolExtension]
+  mut negotiated_extensions : NegotiatedExtensions
+  streams : Map[UInt32, ClientStream]
+  mut next_stream_id : UInt32
+}
+pub fn ClientSession::active_stream_count(Self) -> Int32
+pub fn ClientSession::alloc_stream_id(Self) -> UInt32
+pub fn ClientSession::close_stream(Self, UInt32, CloseReason) -> Packet raise WispError
+pub fn ClientSession::complete_handshake(Self, Array[ProtocolExtension], version? : WispVersion) -> Packet raise WispError
+pub fn ClientSession::handle_bytes(Self, Bytes) -> ClientEvent raise WispError
+pub fn ClientSession::handle_packet(Self, Packet) -> ClientEvent raise WispError
+pub fn ClientSession::initial_buffer_size(Self) -> UInt32
+pub fn ClientSession::negotiated_extensions(Self) -> NegotiatedExtensions
+pub fn ClientSession::negotiated_version(Self) -> NegotiatedVersion?
+pub fn ClientSession::new() -> Self
+pub fn ClientSession::open_stream(Self, StreamType, String, UInt16, stream_id? : UInt32) -> (UInt32, Packet) raise WispError
+pub fn ClientSession::reject_handshake(Self, CloseReason) -> Packet raise WispError
+pub fn ClientSession::send_data(Self, UInt32, Bytes) -> Packet raise WispError
+pub fn ClientSession::state(Self) -> ClientState
+pub fn ClientSession::stream_buffer_remaining(Self, UInt32) -> UInt32?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClientState {
+  AwaitingServerHandshake
+  AwaitingClientInfo
+  AwaitingServerContinue
+  Ready
+  Closed(CloseReason)
+}
+
+type ClientStream
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CloseReason {
+  Unknown
+  Voluntary
+  NetworkError
+  IncompatibleExtensions
+  InvalidInfo
+  UnreachableHost
+  ConnectionTimeout
+  ConnectionRefused
+  TcpTransferTimeout
+  BlockedAddress
+  Throttled
+  ClientError
+  AuthInvalidCredentials
+  AuthInvalidSignature
+  AuthRequired
+  Other(Byte)
+}
+pub fn CloseReason::from_byte(Byte) -> Self
+pub fn CloseReason::to_byte(Self) -> Byte
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NegotiatedExtensions {
+  udp : Bool
+  stream_open_confirmation : Bool
+  motd : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NegotiatedVersion {
+  V1
+  V2(WispVersion)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Packet {
+  stream_id : UInt32
+  payload : PacketPayload
+}
+pub fn Packet::close(UInt32, CloseReason) -> Self
+pub fn Packet::connect(UInt32, StreamType, String, UInt16) -> Self
+pub fn Packet::continue_packet(UInt32, UInt32) -> Self
+pub fn Packet::data(UInt32, Bytes) -> Self
+pub fn Packet::decode(Bytes, sender? : Role) -> Self raise WispError
+pub fn Packet::decode_view(BytesView, sender? : Role) -> Self raise WispError
+pub fn Packet::encode(Self) -> Bytes raise WispError
+pub fn Packet::info(WispVersion, Array[ProtocolExtension]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PacketPayload {
+  Connect(stream_type~ : StreamType, port~ : UInt16, hostname~ : String)
+  Data(Bytes)
+  Continue(buffer_remaining~ : UInt32)
+  Close(reason~ : CloseReason)
+  Info(version~ : WispVersion, extensions~ : Array[ProtocolExtension])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProtocolExtension {
+  Udp
+  PasswordAuthServer(required~ : Bool)
+  PasswordAuthClient(username~ : String, password~ : String)
+  CertAuthServer(required~ : Bool, supported_algorithms~ : Byte, challenge~ : Bytes)
+  CertAuthClient(username~ : String, selected_algorithm~ : Byte, public_key_hash~ : Bytes, signature~ : Bytes)
+  Motd(String)
+  StreamOpenConfirmation
+  Unknown(id~ : Byte, payload~ : Bytes)
+}
+pub fn ProtocolExtension::id(Self) -> Byte
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Role {
+  Client
+  Server
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ServerEvent {
+  ClientInfoReceived(version~ : WispVersion, extensions~ : Array[ProtocolExtension])
+  HandshakeRejected(reason~ : CloseReason)
+  StreamOpenRequested(stream_id~ : UInt32, stream_type~ : StreamType, hostname~ : String, port~ : UInt16)
+  StreamDataReceived(stream_id~ : UInt32, data~ : Bytes, buffered_count~ : Int32)
+  StreamClosed(stream_id~ : UInt32, reason~ : CloseReason)
+}
+
+pub struct ServerSession {
+  mut state : ServerState
+  max_buffer_size : UInt32
+  is_v2 : Bool
+  version : WispVersion
+  server_extensions : Array[ProtocolExtension]
+  mut negotiated_extensions : NegotiatedExtensions
+  streams : Map[UInt32, ServerStream]
+}
+pub fn ServerSession::accept_handshake(Self) -> Packet raise WispError
+pub fn ServerSession::active_stream_count(Self) -> Int32
+pub fn ServerSession::close_stream(Self, UInt32, CloseReason) -> Packet raise WispError
+pub fn ServerSession::confirm_stream_open(Self, UInt32) -> Packet? raise WispError
+pub fn ServerSession::handle_bytes(Self, Bytes) -> ServerEvent raise WispError
+pub fn ServerSession::handle_packet(Self, Packet) -> ServerEvent raise WispError
+pub fn ServerSession::max_buffer_size(Self) -> UInt32
+pub fn ServerSession::negotiated_extensions(Self) -> NegotiatedExtensions
+pub fn ServerSession::new(UInt32, is_v2? : Bool, version? : WispVersion, extensions? : Array[ProtocolExtension]) -> Self
+pub fn ServerSession::pop_stream_data(Self, UInt32) -> (Bytes?, Packet?) raise WispError
+pub fn ServerSession::reject_handshake(Self, CloseReason) -> Packet raise WispError
+pub fn ServerSession::send_data(Self, UInt32, Bytes) -> Packet raise WispError
+pub fn ServerSession::start(Self) -> Packet raise WispError
+pub fn ServerSession::state(Self) -> ServerState
+pub fn ServerSession::stream_buffer_remaining(Self, UInt32) -> UInt32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ServerState {
+  Initial
+  AwaitingClientInfo
+  AwaitingHandshakeDecision
+  Ready
+  Closed(CloseReason)
+}
+
+type ServerStream
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StreamType {
+  Tcp
+  Udp
+}
+pub fn StreamType::from_byte(Byte) -> Self raise WispError
+pub fn StreamType::to_byte(Self) -> Byte
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WispVersion {
+  major : Byte
+  minor : Byte
+}
+pub fn WispVersion::current() -> Self
+
+// Type aliases
+
+// Traits
